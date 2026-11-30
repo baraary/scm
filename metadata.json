@@ -1,0 +1,6 @@
+{
+  "name": "سامانه ثبت و پیگیری شکایات و خطاهای بیمارستان",
+  "description": "سامانه جامع ثبت، پیگیری، تحلیل آماری و گزارش‌گیری شکایات و خطاهای بیمارستانی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
