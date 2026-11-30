@@ -47,11 +47,6 @@ import {
   toEnDigits,
   toFaDigits,
 } from './utils/jalali';
-import {
-  exportMultiSheetStatsXLSX,
-  exportRecordsToCSV,
-  exportRecordsToXLSX,
-} from './services/excelExport';
 import { DateTimePickerModal } from './components/DateTimePickerModal';
 import { RecordDetailModal } from './components/RecordDetailModal';
 import { OperatorAccessModal } from './components/OperatorAccessModal';
@@ -1380,17 +1375,18 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip pb-24 lg:pb-12 bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen w-full overflow-x-clip pb-24 md:pb-12 bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 w-full border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md no-print">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 sm:py-3">
+        {/* Row 1: Brand + Action Controls */}
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 py-2.5">
           {/* Brand Title with Harmonized Hospital Logo */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-500/40 p-1.5 shadow-2xs overflow-hidden">
               <HospitalLogo variant="app" className="h-full w-full" />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+              <h1 className="text-[13px] sm:text-base font-bold leading-snug tracking-tight text-slate-900 dark:text-slate-100 truncate">
                 سامانه ثبت و رسیدگی به شکایات بیمارستان
               </h1>
               <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -1407,61 +1403,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-5 shrink-0 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => setActiveTab('form')}
-              className={`py-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === 'form'
-                  ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
-                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              ثبت شکایت / خطا
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('archive');
-                if (
-                  gistConfig.token &&
-                  gistConfig.gistId &&
-                  gistConfig.autoSync
-                ) {
-                  syncWithGitHubGist(false);
-                }
-              }}
-              className={`py-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === 'archive'
-                  ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
-                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              آرشیو گزارش‌ها ({toFaDigits(records.length)})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('stats');
-                if (
-                  gistConfig.token &&
-                  gistConfig.gistId &&
-                  gistConfig.autoSync
-                ) {
-                  syncWithGitHubGist(false);
-                }
-              }}
-              className={`py-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === 'stats'
-                  ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
-                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              داشبورد آمار و تحلیل
-            </button>
-          </nav>
-
           {/* Action Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Operator Auto-Fill Button */}
@@ -1472,7 +1413,7 @@ export default function App() {
               className="inline-flex h-9 sm:h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 px-2.5 sm:px-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer whitespace-nowrap"
             >
               <UserCheck className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-              <span className="hidden xl:inline max-w-[115px] truncate">
+              <span className="hidden md:inline max-w-[120px] truncate">
                 {operatorProfile.name
                   ? operatorProfile.name
                   : 'ثبت‌کننده خودکار'}
@@ -1546,6 +1487,63 @@ export default function App() {
               )}
             </button>
           </div>
+        </div>
+
+        {/* Row 2: Desktop & Tablet Navigation Tabs (clean dedicated bar, never crowds top row) */}
+        <div className="hidden md:block border-t border-slate-100 dark:border-slate-800/80">
+          <nav className="mx-auto flex max-w-6xl items-center gap-6 px-4 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('form')}
+              className={`py-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'form'
+                  ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              ثبت شکایت / خطا
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('archive');
+                if (
+                  gistConfig.token &&
+                  gistConfig.gistId &&
+                  gistConfig.autoSync
+                ) {
+                  syncWithGitHubGist(false);
+                }
+              }}
+              className={`py-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'archive'
+                  ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              آرشیو گزارش‌ها ({toFaDigits(records.length)})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('stats');
+                if (
+                  gistConfig.token &&
+                  gistConfig.gistId &&
+                  gistConfig.autoSync
+                ) {
+                  syncWithGitHubGist(false);
+                }
+              }}
+              className={`py-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'stats'
+                  ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              داشبورد آمار و تحلیل
+            </button>
+          </nav>
         </div>
 
         {/* Form Progress Bar */}
@@ -2580,6 +2578,9 @@ export default function App() {
                   <button
                     type="button"
                     onClick={async () => {
+                      const { exportRecordsToXLSX } = await import(
+                        './services/excelExport'
+                      );
                       const ok = await exportRecordsToXLSX(filteredRecords);
                       if (ok)
                         showToast('فایل اکسل (.xlsx) با لوگوی رسمی دانلود شد');
@@ -2593,7 +2594,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
+                      const { exportRecordsToCSV } = await import(
+                        './services/excelExport'
+                      );
                       const ok = exportRecordsToCSV(filteredRecords);
                       if (ok)
                         showToast('فایل CSV سازگار با اکسل فارسی دانلود شد');
@@ -3027,6 +3031,9 @@ export default function App() {
           <StatsDashboard
             records={records}
             onExportStatsExcel={async (filteredRecs, periodLabel) => {
+              const { exportMultiSheetStatsXLSX } = await import(
+                './services/excelExport'
+              );
               const ok = await exportMultiSheetStatsXLSX(
                 filteredRecs,
                 periodLabel
@@ -3068,8 +3075,8 @@ export default function App() {
         />
       )}
 
-      {/* Bottom Navigation Bar (Mobile & Tablet) */}
-      <nav className="fixed bottom-0 right-0 left-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 lg:hidden no-print">
+      {/* Bottom Navigation Bar (Mobile Only) */}
+      <nav className="fixed bottom-0 right-0 left-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 md:hidden no-print">
         <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
           <button
             type="button"

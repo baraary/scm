@@ -7,6 +7,10 @@ export default defineConfig(() => {
   return {
     base: '/scm/',
     plugins: [react(), tailwindcss()],
+    build: {
+      target: 'es2020',
+      cssTarget: 'chrome90',
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

@@ -307,6 +307,35 @@ export async function publishProjectToGitHub(
     content: DEFAULT_GITIGNORE,
   });
 
+  // Push self-cleaning public/sw.js so browsers that installed the legacy PWA SW clear stale caches
+  entryMap.set('public/sw.js', {
+    path: 'public/sw.js',
+    mode: '100644',
+    type: 'blob',
+    content: `self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .then(() => self.registration.unregister())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((clients) => {
+        clients.forEach((client) => {
+          if ('navigate' in client) {
+            client.navigate(client.url);
+          }
+        });
+      })
+      .catch(() => {})
+  );
+});
+`,
+  });
+
   const entries = Array.from(entryMap.values());
 
   // 2.5. Switch GitHub Pages build_type to "workflow" (GitHub Actions) before pushing
