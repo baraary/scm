@@ -1380,25 +1380,25 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen pb-24 bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen w-full overflow-x-clip pb-24 lg:pb-12 bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md no-print">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+      <header className="sticky top-0 z-30 w-full border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md no-print">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 sm:py-3">
           {/* Brand Title with Harmonized Hospital Logo */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-500/40 p-1.5 shadow-2xs">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-500/40 p-1.5 shadow-2xs overflow-hidden">
               <HospitalLogo variant="app" className="h-full w-full" />
             </div>
-            <div>
-              <h1 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
                 سامانه ثبت و رسیدگی به شکایات بیمارستان
               </h1>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                <span>ثبت خطا و رسیدگی به شکایات</span>
+              <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                <span className="truncate">ثبت خطا و رسیدگی به شکایات</span>
                 {operatorProfile.autoFillEnabled && operatorProfile.name && (
                   <>
-                    <span>·</span>
-                    <span className="text-teal-700 dark:text-teal-300 font-semibold">
+                    <span className="shrink-0">·</span>
+                    <span className="text-teal-700 dark:text-teal-300 font-semibold truncate">
                       ثبت‌کننده: {operatorProfile.name}
                     </span>
                   </>
@@ -1408,7 +1408,7 @@ export default function App() {
           </div>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-bold">
+          <nav className="hidden lg:flex items-center gap-5 shrink-0 text-xs font-bold">
             <button
               type="button"
               onClick={() => setActiveTab('form')}
@@ -1463,16 +1463,16 @@ export default function App() {
           </nav>
 
           {/* Action Controls */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Operator Auto-Fill Button */}
             <button
               type="button"
               onClick={() => setIsOperatorModalOpen(true)}
               title="تنظیم ثبت‌کننده خودکار فرم"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex h-9 sm:h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 px-2.5 sm:px-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <UserCheck className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-              <span className="hidden sm:inline">
+              <UserCheck className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span className="hidden xl:inline max-w-[115px] truncate">
                 {operatorProfile.name
                   ? operatorProfile.name
                   : 'ثبت‌کننده خودکار'}
@@ -1485,7 +1485,7 @@ export default function App() {
                 type="button"
                 onClick={() => syncWithGitHubGist(true)}
                 title="همگام‌سازی فوری با گیت‌هاب"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer"
+                className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer shrink-0"
               >
                 <RefreshCw
                   className={`h-4 w-4 ${
@@ -1504,7 +1504,7 @@ export default function App() {
                   ? 'وضعیت شبکه: آنلاین (آماده همگام‌سازی ابری)'
                   : 'وضعیت شبکه: آفلاین (ذخیره در حافظه دستگاه)'
               }
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex h-9 sm:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 px-2.5 sm:px-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer whitespace-nowrap"
             >
               <span
                 aria-label={isOnline ? 'آنلاین' : 'آفلاین'}
@@ -1515,7 +1515,7 @@ export default function App() {
                 }`}
               />
               <Cloud
-                className={`h-4 w-4 ${
+                className={`h-4 w-4 shrink-0 ${
                   syncState === 'synced'
                     ? 'text-emerald-500'
                     : syncState === 'error'
@@ -1537,7 +1537,7 @@ export default function App() {
               type="button"
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               title="تغییر تم روشن / تاریک"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer"
+              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors cursor-pointer shrink-0"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-400" />
@@ -3069,7 +3069,7 @@ export default function App() {
       )}
 
       {/* Bottom Navigation Bar (Mobile & Tablet) */}
-      <nav className="fixed bottom-0 right-0 left-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 md:hidden no-print">
+      <nav className="fixed bottom-0 right-0 left-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 lg:hidden no-print">
         <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
           <button
             type="button"

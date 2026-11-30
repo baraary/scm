@@ -18,6 +18,8 @@ export const HospitalLogo: React.FC<HospitalLogoProps> = ({
       <img
         src={HOSPITAL_LOGO_PATH}
         alt="لوگوی بیمارستان"
+        width={48}
+        height={48}
         className={className}
         style={{
           objectFit: 'contain',
@@ -33,7 +35,10 @@ export const HospitalLogo: React.FC<HospitalLogoProps> = ({
     <img
       src={HOSPITAL_LOGO_PATH}
       alt="لوگوی بیمارستان"
-      className={`object-contain hospital-logo-teal select-none ${className}`}
+      width={36}
+      height={36}
+      decoding="async"
+      className={`block max-w-full max-h-full object-contain hospital-logo-teal select-none ${className}`}
       style={style}
     />
   );
