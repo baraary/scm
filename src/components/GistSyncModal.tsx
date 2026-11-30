@@ -500,8 +500,8 @@ export const GistSyncModal: React.FC<GistSyncModalProps> = ({
                   className="h-4 w-4 rounded accent-teal-600"
                 />
                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  تنظیم خودکار <span className="font-mono">base</span> در{' '}
-                  <span className="font-mono">vite.config.ts</span> برای GitHub Pages
+                  تنظیم خودکار <span className="font-mono">base</span> و تغییر منبع
+                  GitHub Pages به GitHub Actions
                 </span>
               </label>
 
@@ -542,11 +542,22 @@ export const GistSyncModal: React.FC<GistSyncModalProps> = ({
                     <span className="font-mono">{publishResult.branch}</span> ثبت شد.
                   </span>
                 </div>
+                {publishResult.pagesWorkflowConfigured ? (
+                  <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                    منبع GitHub Pages به‌صورت خودکار روی <strong>GitHub Actions</strong>{' '}
+                    تنظیم شد. حدود ۱ تا ۲ دقیقه دیگر سایت به‌روزرسانی می‌شود.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                    نکته مهم: اگر صفحه سفید بود، یک‌بار در گیت‌هاب به{' '}
+                    <span className="font-mono">Settings → Pages → Source</span> بروید و
+                    گزینه <strong>GitHub Actions</strong> را انتخاب کنید.
+                  </p>
+                )}
                 {publishResult.workflowSkippedDueToScope && (
                   <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                    توجه: تمام فایل‌های برنامه و لوگو منتقل شدند، اما فایل Workflow به دلیل
-                    نبود دسترسی <span className="font-mono">workflow</span> روی توکن
-                    ارسال نشد. اگر از قبل Workflow دارید، انتشار خودکار انجام می‌شود.
+                    توجه: فایل Workflow به دلیل نبود دسترسی{' '}
+                    <span className="font-mono">workflow</span> روی توکن ارسال نشد.
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2 pt-1">
