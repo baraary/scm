@@ -3,7 +3,11 @@ import * as XLSX from 'xlsx';
 import {
   ComplaintRecord,
   formatActionDeadline,
+  getDeadlineKind,
+  getRecordCorrectiveActionText,
+  hasNonEmptyValue,
   normalizeSeverity,
+  normalizeStatus,
   PROCESS_ISSUES,
   ROLES,
   SEVERITY_CONFIG,
@@ -20,7 +24,7 @@ import { loadTintedLogoPngBase64 } from '../components/HospitalLogo';
 
 function mapRecordToExportRow(item: ComplaintRecord, index: number) {
   const statusLabel =
-    STATUS_CONFIG[item.status || 'pending']?.label || 'در انتظار بررسی';
+    STATUS_CONFIG[normalizeStatus(item.status)]?.label || 'در انتظار بررسی';
   const normSev = normalizeSeverity(item.severity);
   const severityLabel = SEVERITY_CONFIG[normSev]?.label || 'بدون اولویت';
   const rolesStr =
@@ -386,90 +390,141 @@ export async function exportMultiSheetStatsXLSX(
       };
     }),
     ...Object.entries(STATUS_CONFIG).map(([key, meta]) => {
-      const cnt = records.filter((r) => (r.status || 'pending') === key).length;
+      const cnt = records.filter((r) => normalizeStatus(r.status) === key).length;
       return {
         دسته‌بندی: `وضعیت پرونده: ${meta.label}`,
         تعداد: cnt,
         درصد: `${Math.round((cnt / total) * 100)}%`,
       };
     }),
+  ];
+
+  // شیت ۵: آمار و تفکیک کامل آیتم‌های اقدام اصلاحی
+  const countByField = (
+    extractor: (r: ComplaintRecord) => string
+  ): { name: string; count: number }[] => {
+    const map = new Map<string, number>();
+    records.forEach((r) => {
+      const val = extractor(r).trim();
+      const key = hasNonEmptyValue(val) ? val : 'ثبت‌نشده / نامشخص';
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => {
+        if (a.name === 'ثبت‌نشده / نامشخص') return 1;
+        if (b.name === 'ثبت‌نشده / نامشخص') return -1;
+        return b.count - a.count;
+      });
+  };
+
+  const withActionCnt = records.filter((r) =>
+    Boolean(getRecordCorrectiveActionText(r))
+  ).length;
+  const withExecutorCnt = records.filter((r) =>
+    hasNonEmptyValue(r.actionExecutor)
+  ).length;
+  const singleDeadlineCnt = records.filter(
+    (r) => getDeadlineKind(r) === 'single'
+  ).length;
+  const rangeDeadlineCnt = records.filter(
+    (r) => getDeadlineKind(r) === 'range'
+  ).length;
+  const withDeadlineCnt = singleDeadlineCnt + rangeDeadlineCnt;
+  const withFollowUpRespCnt = records.filter((r) =>
+    hasNonEmptyValue(r.followUpResponsible)
+  ).length;
+  const withFinalResultCnt = records.filter((r) =>
+    hasNonEmptyValue(r.finalResult)
+  ).length;
+
+  const pctStr = (cnt: number) => `${Math.round((cnt / total) * 100)}%`;
+
+  const correctiveStatsRows: Record<string, unknown>[] = [
     {
-      دسته‌بندی: 'برنامه اصلاحی: دارای اقدام اصلاحی تعریف‌شده',
-      تعداد: records.filter(
-        (r) =>
-          (r.correctiveAction && r.correctiveAction !== '—') ||
-          (r.followUpNote && r.followUpNote !== '—')
-      ).length,
-      درصد: `${Math.round(
-        (records.filter(
-          (r) =>
-            (r.correctiveAction && r.correctiveAction !== '—') ||
-            (r.followUpNote && r.followUpNote !== '—')
-        ).length /
-          total) *
-          100
-      )}%`,
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'دارای اقدام اصلاحی تعریف‌شده',
+      تعداد: withActionCnt,
+      'درصد از کل پرونده‌ها': pctStr(withActionCnt),
     },
     {
-      دسته‌بندی: 'برنامه اصلاحی: دارای مسئول اجرا',
-      تعداد: records.filter(
-        (r) => r.actionExecutor && r.actionExecutor !== '—'
-      ).length,
-      درصد: `${Math.round(
-        (records.filter((r) => r.actionExecutor && r.actionExecutor !== '—')
-          .length /
-          total) *
-          100
-      )}%`,
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'فاقد اقدام اصلاحی',
+      تعداد: total - withActionCnt,
+      'درصد از کل پرونده‌ها': pctStr(total - withActionCnt),
     },
     {
-      دسته‌بندی: 'برنامه اصلاحی: دارای مهلت اجرا (تک‌تاریخ یا بازه)',
-      تعداد: records.filter((r) => {
-        const dl = formatActionDeadline({
-          deadlineType: r.deadlineType || 'single',
-          deadlineSingleDate: r.deadlineSingleDate || '—',
-          deadlineStartDate: r.deadlineStartDate || '—',
-          deadlineEndDate: r.deadlineEndDate || '—',
-        });
-        return dl && dl !== '—';
-      }).length,
-      درصد: `${Math.round(
-        (records.filter((r) => {
-          const dl = formatActionDeadline({
-            deadlineType: r.deadlineType || 'single',
-            deadlineSingleDate: r.deadlineSingleDate || '—',
-            deadlineStartDate: r.deadlineStartDate || '—',
-            deadlineEndDate: r.deadlineEndDate || '—',
-          });
-          return dl && dl !== '—';
-        }).length /
-          total) *
-          100
-      )}%`,
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'دارای مسئول اجرا',
+      تعداد: withExecutorCnt,
+      'درصد از کل پرونده‌ها': pctStr(withExecutorCnt),
     },
     {
-      دسته‌بندی: 'برنامه اصلاحی: دارای مسئول پیگیری',
-      تعداد: records.filter(
-        (r) => r.followUpResponsible && r.followUpResponsible !== '—'
-      ).length,
-      درصد: `${Math.round(
-        (records.filter(
-          (r) => r.followUpResponsible && r.followUpResponsible !== '—'
-        ).length /
-          total) *
-          100
-      )}%`,
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'فاقد مسئول اجرا',
+      تعداد: total - withExecutorCnt,
+      'درصد از کل پرونده‌ها': pctStr(total - withExecutorCnt),
     },
     {
-      دسته‌بندی: 'برنامه اصلاحی: دارای نتیجه نهایی ثبت‌شده',
-      تعداد: records.filter((r) => r.finalResult && r.finalResult !== '—')
-        .length,
-      درصد: `${Math.round(
-        (records.filter((r) => r.finalResult && r.finalResult !== '—').length /
-          total) *
-          100
-      )}%`,
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'دارای مهلت اجرا (تک‌تاریخ یا بازه)',
+      تعداد: withDeadlineCnt,
+      'درصد از کل پرونده‌ها': pctStr(withDeadlineCnt),
     },
+    {
+      محور: 'نوع مهلت اجرا',
+      'آیتم / عنوان': 'مهلت تک‌تاریخ',
+      تعداد: singleDeadlineCnt,
+      'درصد از کل پرونده‌ها': pctStr(singleDeadlineCnt),
+    },
+    {
+      محور: 'نوع مهلت اجرا',
+      'آیتم / عنوان': 'مهلت بازه زمانی',
+      تعداد: rangeDeadlineCnt,
+      'درصد از کل پرونده‌ها': pctStr(rangeDeadlineCnt),
+    },
+    {
+      محور: 'نوع مهلت اجرا',
+      'آیتم / عنوان': 'بدون مهلت اجرا',
+      تعداد: total - withDeadlineCnt,
+      'درصد از کل پرونده‌ها': pctStr(total - withDeadlineCnt),
+    },
+    {
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'دارای مسئول پیگیری اقدام',
+      تعداد: withFollowUpRespCnt,
+      'درصد از کل پرونده‌ها': pctStr(withFollowUpRespCnt),
+    },
+    {
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'فاقد مسئول پیگیری اقدام',
+      تعداد: total - withFollowUpRespCnt,
+      'درصد از کل پرونده‌ها': pctStr(total - withFollowUpRespCnt),
+    },
+    {
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'دارای نتیجه نهایی ثبت‌شده',
+      تعداد: withFinalResultCnt,
+      'درصد از کل پرونده‌ها': pctStr(withFinalResultCnt),
+    },
+    {
+      محور: 'شاخص تکمیل',
+      'آیتم / عنوان': 'فاقد نتیجه نهایی',
+      تعداد: total - withFinalResultCnt,
+      'درصد از کل پرونده‌ها': pctStr(total - withFinalResultCnt),
+    },
+    ...countByField((r) => r.actionExecutor || '').map((item) => ({
+      محور: 'تفکیک مسئول اجرا',
+      'آیتم / عنوان': item.name,
+      تعداد: item.count,
+      'درصد از کل پرونده‌ها': pctStr(item.count),
+    })),
+    ...countByField((r) => r.followUpResponsible || '').map((item) => ({
+      محور: 'تفکیک مسئول پیگیری اقدام',
+      'آیتم / عنوان': item.name,
+      تعداد: item.count,
+      'درصد از کل پرونده‌ها': pctStr(item.count),
+    })),
   ];
 
   try {
@@ -510,10 +565,18 @@ export async function exportMultiSheetStatsXLSX(
     );
     populateBrandedWorksheet(
       wb,
-      'شیفت، اولویت و اقدام اصلاحی',
-      'تحلیل شیفت وقوع، روش ثبت، اولویت خطا و برنامه اقدام اصلاحی',
+      'شیفت، روش ثبت و اولویت',
+      'تحلیل شیفت وقوع، روش ثبت اولیه، اولویت خطا و وضعیت پرونده',
       sub,
       shiftAndStatusRows,
+      logoId
+    );
+    populateBrandedWorksheet(
+      wb,
+      'آمار اقدام اصلاحی',
+      'تحلیل و تفکیک کامل آیتم‌های برنامه اقدام اصلاحی',
+      sub,
+      correctiveStatsRows,
       logoId
     );
 
@@ -543,9 +606,208 @@ export async function exportMultiSheetStatsXLSX(
     XLSX.utils.book_append_sheet(
       wb,
       XLSX.utils.json_to_sheet(shiftAndStatusRows),
-      'شیفت، اولویت و اقدام اصلاحی'
+      'شیفت، روش ثبت و اولویت'
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(correctiveStatsRows),
+      'آمار اقدام اصلاحی'
     );
     XLSX.writeFile(wb, `آمار_جامع_شکایات_بیمارستان_${Date.now()}.xlsx`);
+    return true;
+  }
+}
+
+export async function exportCorrectiveActionsXLSX(
+  records: ComplaintRecord[],
+  periodLabel = 'فهرست انتخاب‌شده'
+): Promise<boolean> {
+  if (records.length === 0) return false;
+  const total = records.length;
+
+  const detailRows = records.map((item, idx) => {
+    const statusLabel =
+      STATUS_CONFIG[normalizeStatus(item.status)]?.label || 'در انتظار بررسی';
+    const severityLabel =
+      SEVERITY_CONFIG[normalizeSeverity(item.severity)]?.label || 'بدون اولویت';
+    const dlKind = getDeadlineKind(item);
+    const dlKindLabel =
+      dlKind === 'single'
+        ? 'تک‌تاریخ'
+        : dlKind === 'range'
+        ? 'بازه زمانی'
+        : 'بدون مهلت';
+    const actionText = getRecordCorrectiveActionText(item) || '—';
+
+    return {
+      ردیف: idx + 1,
+      'سریال گزارش': item.serial,
+      'تاریخ ثبت': item.registerDateTime || '—',
+      'نام بخش': item.ward || '—',
+      'نام بیمار': item.patientName || '—',
+      'وضعیت رسیدگی': statusLabel,
+      'سطح اولویت': severityLabel,
+      'اقدام اصلاحی': actionText,
+      'مسئول اجرا': hasNonEmptyValue(item.actionExecutor)
+        ? item.actionExecutor
+        : '—',
+      'نوع مهلت اجرا': dlKindLabel,
+      'مهلت اجرا': formatActionDeadline({
+        deadlineType: item.deadlineType || 'single',
+        deadlineSingleDate: item.deadlineSingleDate || '—',
+        deadlineStartDate: item.deadlineStartDate || '—',
+        deadlineEndDate: item.deadlineEndDate || '—',
+      }),
+      'مسئول پیگیری اقدام': hasNonEmptyValue(item.followUpResponsible)
+        ? item.followUpResponsible
+        : '—',
+      'نتیجه نهایی': hasNonEmptyValue(item.finalResult)
+        ? item.finalResult
+        : '—',
+    };
+  });
+
+  const buildBreakdown = (extractor: (r: ComplaintRecord) => string) => {
+    const map = new Map<string, number>();
+    records.forEach((r) => {
+      const val = extractor(r).trim();
+      const key = hasNonEmptyValue(val) ? val : 'ثبت‌نشده / نامشخص';
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => {
+        if (a.name === 'ثبت‌نشده / نامشخص') return 1;
+        if (b.name === 'ثبت‌نشده / نامشخص') return -1;
+        return b.count - a.count;
+      });
+  };
+
+  const pctStr = (cnt: number) => `${Math.round((cnt / total) * 100)}%`;
+  const withActionCnt = records.filter((r) =>
+    Boolean(getRecordCorrectiveActionText(r))
+  ).length;
+  const withExecutorCnt = records.filter((r) =>
+    hasNonEmptyValue(r.actionExecutor)
+  ).length;
+  const singleDeadlineCnt = records.filter(
+    (r) => getDeadlineKind(r) === 'single'
+  ).length;
+  const rangeDeadlineCnt = records.filter(
+    (r) => getDeadlineKind(r) === 'range'
+  ).length;
+  const withFollowUpRespCnt = records.filter((r) =>
+    hasNonEmptyValue(r.followUpResponsible)
+  ).length;
+  const withFinalResultCnt = records.filter((r) =>
+    hasNonEmptyValue(r.finalResult)
+  ).length;
+
+  const summaryRows: Record<string, unknown>[] = [
+    {
+      محور: 'شاخص کلی',
+      عنوان: 'دارای اقدام اصلاحی',
+      تعداد: withActionCnt,
+      درصد: pctStr(withActionCnt),
+    },
+    {
+      محور: 'شاخص کلی',
+      عنوان: 'دارای مسئول اجرا',
+      تعداد: withExecutorCnt,
+      درصد: pctStr(withExecutorCnt),
+    },
+    {
+      محور: 'شاخص کلی',
+      عنوان: 'دارای مهلت اجرا (تک‌تاریخ)',
+      تعداد: singleDeadlineCnt,
+      درصد: pctStr(singleDeadlineCnt),
+    },
+    {
+      محور: 'شاخص کلی',
+      عنوان: 'دارای مهلت اجرا (بازه زمانی)',
+      تعداد: rangeDeadlineCnt,
+      درصد: pctStr(rangeDeadlineCnt),
+    },
+    {
+      محور: 'شاخص کلی',
+      عنوان: 'فاقد مهلت اجرا',
+      تعداد: total - singleDeadlineCnt - rangeDeadlineCnt,
+      درصد: pctStr(total - singleDeadlineCnt - rangeDeadlineCnt),
+    },
+    {
+      محور: 'شاخص کلی',
+      عنوان: 'دارای مسئول پیگیری اقدام',
+      تعداد: withFollowUpRespCnt,
+      درصد: pctStr(withFollowUpRespCnt),
+    },
+    {
+      محور: 'شاخص کلی',
+      عنوان: 'دارای نتیجه نهایی',
+      تعداد: withFinalResultCnt,
+      درصد: pctStr(withFinalResultCnt),
+    },
+    ...buildBreakdown((r) => r.actionExecutor || '').map((item) => ({
+      محور: 'مسئول اجرا',
+      عنوان: item.name,
+      تعداد: item.count,
+      درصد: pctStr(item.count),
+    })),
+    ...buildBreakdown((r) => r.followUpResponsible || '').map((item) => ({
+      محور: 'مسئول پیگیری اقدام',
+      عنوان: item.name,
+      تعداد: item.count,
+      درصد: pctStr(item.count),
+    })),
+  ];
+
+  try {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'سامانه ثبت و پیگیری شکایات بیمارستان';
+    wb.created = new Date();
+
+    const logoBase64 = await loadTintedLogoPngBase64('#0f766e');
+    const logoId = logoBase64
+      ? wb.addImage({ base64: logoBase64, extension: 'png' })
+      : null;
+
+    const sub = `${periodLabel} · مجموع ${toFaDigits(total)} پرونده`;
+
+    populateBrandedWorksheet(
+      wb,
+      'جزئیات اقدام اصلاحی',
+      'گزارش تخصصی برنامه اقدام اصلاحی و پیگیری پرونده‌ها',
+      sub,
+      detailRows,
+      logoId
+    );
+    populateBrandedWorksheet(
+      wb,
+      'خلاصه آماری اقدام اصلاحی',
+      'خلاصه شاخص‌ها، نوع مهلت، مجریان و مسئولین پیگیری',
+      sub,
+      summaryRows,
+      logoId
+    );
+
+    const buffer = await wb.xlsx.writeBuffer();
+    downloadWorkbookBuffer(
+      buffer as ArrayBuffer,
+      `گزارش_اقدامات_اصلاحی_${Date.now()}.xlsx`
+    );
+    return true;
+  } catch {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(detailRows),
+      'جزئیات اقدام اصلاحی'
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(summaryRows),
+      'خلاصه آماری اقدام اصلاحی'
+    );
+    XLSX.writeFile(wb, `گزارش_اقدامات_اصلاحی_${Date.now()}.xlsx`);
     return true;
   }
 }

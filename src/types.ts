@@ -1,4 +1,4 @@
-export type ComplaintStatus = 'pending' | 'investigating' | 'resolved' | 'closed';
+export type ComplaintStatus = 'pending' | 'investigating' | 'resolved';
 export type ComplaintSeverity =
   | 'no_priority'
   | 'priority_1'
@@ -232,18 +232,6 @@ export const STATUS_CONFIG: Record<
     dotClass: 'bg-emerald-500',
     barClass: 'bg-emerald-500',
   },
-  closed: {
-    label: 'مختومه',
-    badgeClass:
-      'bg-violet-50 text-violet-800 border-violet-300 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800',
-    textClass: 'text-violet-700 dark:text-violet-400',
-    activeBtnClass:
-      'bg-violet-600 text-white border-violet-600 dark:bg-violet-500 dark:text-slate-950 shadow-xs font-bold',
-    inactiveBtnClass:
-      'bg-violet-50/50 dark:bg-violet-950/25 text-violet-800 dark:text-violet-300 border-violet-200 dark:border-violet-800/60 hover:border-violet-400',
-    dotClass: 'bg-violet-500',
-    barClass: 'bg-violet-500',
-  },
 };
 
 export const SEVERITY_CONFIG: Record<
@@ -319,6 +307,108 @@ export function normalizeSeverity(raw?: string): ComplaintSeverity {
   if (raw === 'important') return 'priority_1';
   if (raw === 'critical') return 'urgent';
   return 'no_priority';
+}
+
+export function normalizeStatus(raw?: string): ComplaintStatus {
+  if (raw === 'pending' || raw === 'investigating' || raw === 'resolved') {
+    return raw;
+  }
+  // سازگاری با پرونده‌های قدیمی دارای وضعیت «مختومه»
+  if (raw === 'closed') return 'resolved';
+  return 'pending';
+}
+
+export function hasNonEmptyValue(v?: string): boolean {
+  return Boolean(v && v.trim() && v.trim() !== '—');
+}
+
+export function getRecordCorrectiveActionText(
+  r: Pick<ComplaintRecord, 'correctiveAction' | 'followUpNote'>
+): string {
+  if (hasNonEmptyValue(r.correctiveAction)) return r.correctiveAction.trim();
+  if (hasNonEmptyValue(r.followUpNote)) return r.followUpNote.trim();
+  return '';
+}
+
+export function getDeadlineKind(
+  record: Pick<
+    ComplaintRecord,
+    | 'deadlineType'
+    | 'deadlineSingleDate'
+    | 'deadlineStartDate'
+    | 'deadlineEndDate'
+  >
+): 'single' | 'range' | 'none' {
+  if (record.deadlineType === 'range') {
+    if (
+      hasNonEmptyValue(record.deadlineStartDate) ||
+      hasNonEmptyValue(record.deadlineEndDate)
+    ) {
+      return 'range';
+    }
+    return 'none';
+  }
+  return hasNonEmptyValue(record.deadlineSingleDate) ? 'single' : 'none';
+}
+
+export type CorrectiveActionFilter =
+  | 'ALL'
+  | 'HAS_ACTION'
+  | 'NO_ACTION'
+  | 'HAS_EXECUTOR'
+  | 'NO_EXECUTOR'
+  | 'HAS_DEADLINE'
+  | 'NO_DEADLINE'
+  | 'HAS_FOLLOWUP_RESP'
+  | 'NO_FOLLOWUP_RESP'
+  | 'HAS_FINAL_RESULT'
+  | 'NO_FINAL_RESULT';
+
+export const CORRECTIVE_ACTION_FILTER_OPTIONS: {
+  value: CorrectiveActionFilter;
+  label: string;
+}[] = [
+  { value: 'ALL', label: 'همه پرونده‌ها (بدون فیلتر اقدام اصلاحی)' },
+  { value: 'HAS_ACTION', label: 'دارای اقدام اصلاحی ثبت‌شده' },
+  { value: 'NO_ACTION', label: 'فاقد اقدام اصلاحی' },
+  { value: 'HAS_EXECUTOR', label: 'دارای مسئول اجرا' },
+  { value: 'NO_EXECUTOR', label: 'فاقد مسئول اجرا' },
+  { value: 'HAS_DEADLINE', label: 'دارای مهلت اجرا' },
+  { value: 'NO_DEADLINE', label: 'فاقد مهلت اجرا' },
+  { value: 'HAS_FOLLOWUP_RESP', label: 'دارای مسئول پیگیری اقدام' },
+  { value: 'NO_FOLLOWUP_RESP', label: 'فاقد مسئول پیگیری اقدام' },
+  { value: 'HAS_FINAL_RESULT', label: 'دارای نتیجه نهایی' },
+  { value: 'NO_FINAL_RESULT', label: 'فاقد نتیجه نهایی' },
+];
+
+export function matchesCorrectiveActionFilter(
+  r: ComplaintRecord,
+  filter: CorrectiveActionFilter
+): boolean {
+  switch (filter) {
+    case 'HAS_ACTION':
+      return Boolean(getRecordCorrectiveActionText(r));
+    case 'NO_ACTION':
+      return !getRecordCorrectiveActionText(r);
+    case 'HAS_EXECUTOR':
+      return hasNonEmptyValue(r.actionExecutor);
+    case 'NO_EXECUTOR':
+      return !hasNonEmptyValue(r.actionExecutor);
+    case 'HAS_DEADLINE':
+      return getDeadlineKind(r) !== 'none';
+    case 'NO_DEADLINE':
+      return getDeadlineKind(r) === 'none';
+    case 'HAS_FOLLOWUP_RESP':
+      return hasNonEmptyValue(r.followUpResponsible);
+    case 'NO_FOLLOWUP_RESP':
+      return !hasNonEmptyValue(r.followUpResponsible);
+    case 'HAS_FINAL_RESULT':
+      return hasNonEmptyValue(r.finalResult);
+    case 'NO_FINAL_RESULT':
+      return !hasNonEmptyValue(r.finalResult);
+    default:
+      return true;
+  }
 }
 
 export function formatActionDeadline(

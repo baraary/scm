@@ -4,7 +4,11 @@ import {
   ComplaintSeverity,
   ComplaintStatus,
   formatActionDeadline,
+  getDeadlineKind,
+  getRecordCorrectiveActionText,
+  hasNonEmptyValue,
   normalizeSeverity,
+  normalizeStatus,
   PROCESS_ISSUES,
   ROLES,
   SEVERITY_CONFIG,
@@ -130,7 +134,7 @@ export const ArchivePrintSheet: React.FC<ArchivePrintSheetProps> = ({
           <tbody>
             {records.map((r, idx) => {
               const sevMeta = SEVERITY_CONFIG[normalizeSeverity(r.severity)];
-              const stMeta = STATUS_CONFIG[r.status || 'pending'];
+              const stMeta = STATUS_CONFIG[normalizeStatus(r.status)];
               const dl = formatActionDeadline({
                 deadlineType: r.deadlineType || 'single',
                 deadlineSingleDate: r.deadlineSingleDate || '—',
@@ -181,24 +185,49 @@ export const ArchivePrintSheet: React.FC<ArchivePrintSheetProps> = ({
                   </td>
                   <td style={{ border: '1px solid #64748b', padding: '5px' }}>
                     <div>{r.issueDescription}</div>
-                    {r.correctiveAction && r.correctiveAction !== '—' && (
-                      <div
-                        style={{
-                          marginTop: '3px',
-                          paddingTop: '3px',
-                          borderTop: '1px dashed #cbd5e1',
-                          fontSize: '7.5pt',
-                          color: '#0f766e',
-                        }}
-                      >
-                        <strong>اقدام اصلاحی: </strong>
-                        {r.correctiveAction}
-                        {r.actionExecutor && r.actionExecutor !== '—'
-                          ? ` | مجری: ${r.actionExecutor}`
-                          : ''}
-                        {dl && dl !== '—' ? ` | مهلت: ${dl}` : ''}
-                      </div>
-                    )}
+                    {(() => {
+                      const actionTxt = getRecordCorrectiveActionText(r);
+                      const hasAnyCa =
+                        Boolean(actionTxt) ||
+                        hasNonEmptyValue(r.actionExecutor) ||
+                        hasNonEmptyValue(r.followUpResponsible) ||
+                        (dl && dl !== '—') ||
+                        hasNonEmptyValue(r.finalResult);
+                      if (!hasAnyCa) return null;
+                      return (
+                        <div
+                          style={{
+                            marginTop: '3px',
+                            paddingTop: '3px',
+                            borderTop: '1px dashed #cbd5e1',
+                            fontSize: '7.5pt',
+                            color: '#0f766e',
+                          }}
+                        >
+                          {actionTxt && (
+                            <div>
+                              <strong>اقدام اصلاحی: </strong>
+                              {actionTxt}
+                            </div>
+                          )}
+                          <div>
+                            {hasNonEmptyValue(r.actionExecutor)
+                              ? `مجری: ${r.actionExecutor} `
+                              : ''}
+                            {hasNonEmptyValue(r.followUpResponsible)
+                              ? `| پیگیری: ${r.followUpResponsible} `
+                              : ''}
+                            {dl && dl !== '—' ? `| مهلت: ${dl}` : ''}
+                          </div>
+                          {hasNonEmptyValue(r.finalResult) && (
+                            <div style={{ color: '#0f172a' }}>
+                              <strong>نتیجه نهایی: </strong>
+                              {r.finalResult}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               );
@@ -252,6 +281,43 @@ export const StatsPrintSheet: React.FC<StatsPrintSheetProps> = ({
     label: proc,
     count: records.filter((r) => (r.processIssues || []).includes(proc)).length,
   })).filter((x) => x.count > 0);
+
+  const caWithAction = records.filter((r) =>
+    Boolean(getRecordCorrectiveActionText(r))
+  ).length;
+  const caWithExecutor = records.filter((r) =>
+    hasNonEmptyValue(r.actionExecutor)
+  ).length;
+  const caSingleDeadline = records.filter(
+    (r) => getDeadlineKind(r) === 'single'
+  ).length;
+  const caRangeDeadline = records.filter(
+    (r) => getDeadlineKind(r) === 'range'
+  ).length;
+  const caWithDeadline = caSingleDeadline + caRangeDeadline;
+  const caWithFollowUpResp = records.filter((r) =>
+    hasNonEmptyValue(r.followUpResponsible)
+  ).length;
+  const caWithFinalResult = records.filter((r) =>
+    hasNonEmptyValue(r.finalResult)
+  ).length;
+
+  const groupFieldTop = (extractor: (r: ComplaintRecord) => string) => {
+    const map = new Map<string, number>();
+    records.forEach((r) => {
+      const val = extractor(r).trim();
+      if (hasNonEmptyValue(val)) {
+        map.set(val, (map.get(val) || 0) + 1);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+  };
+
+  const topExecutors = groupFieldTop((r) => r.actionExecutor || '');
+  const topFollowUps = groupFieldTop((r) => r.followUpResponsible || '');
 
   return (
     <div className="print-only-sheet" dir="rtl">
@@ -403,7 +469,7 @@ export const StatsPrintSheet: React.FC<StatsPrintSheetProps> = ({
               <tbody>
                 {(Object.keys(STATUS_CONFIG) as ComplaintStatus[]).map((st) => {
                   const cnt = records.filter(
-                    (r) => (r.status || 'pending') === st
+                    (r) => normalizeStatus(r.status) === st
                   ).length;
                   return (
                     <tr key={st}>
@@ -665,6 +731,172 @@ export const StatsPrintSheet: React.FC<StatsPrintSheetProps> = ({
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Section 8: Corrective Action Plan Metrics & Breakdown */}
+        <div style={{ marginBottom: '12px' }}>
+          <div
+            style={{
+              fontWeight: 800,
+              fontSize: '9.5pt',
+              color: '#0f766e',
+              marginBottom: '4px',
+            }}
+          >
+            ۸. شاخص‌ها و تفکیک برنامه اقدام اصلاحی
+          </div>
+          <table
+            style={{
+              width: '100%',
+              borderCollapse: 'collapse',
+              fontSize: '8.2pt',
+              marginBottom: '8px',
+            }}
+          >
+            <tbody>
+              {[
+                { label: 'دارای اقدام اصلاحی ثبت‌شده', count: caWithAction },
+                { label: 'دارای مسئول اجرا', count: caWithExecutor },
+                {
+                  label: `دارای مهلت اجرا (تک‌تاریخ: ${toFaDigits(caSingleDeadline)} | بازه زمانی: ${toFaDigits(caRangeDeadline)} | بدون مهلت: ${toFaDigits(total - caWithDeadline)})`,
+                  count: caWithDeadline,
+                },
+                { label: 'دارای مسئول پیگیری اقدام', count: caWithFollowUpResp },
+                { label: 'دارای نتیجه نهایی', count: caWithFinalResult },
+              ].map((row) => (
+                <tr key={row.label}>
+                  <td style={{ border: '1px solid #475569', padding: '4px 7px' }}>
+                    {row.label}
+                  </td>
+                  <td
+                    style={{
+                      border: '1px solid #475569',
+                      padding: '4px 7px',
+                      width: '100px',
+                      textAlign: 'center',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {toFaDigits(row.count)} ({pct(row.count)})
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '12px',
+            }}
+          >
+            <table
+              style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                fontSize: '8pt',
+              }}
+            >
+              <thead>
+                <tr style={{ backgroundColor: '#f0fdfa' }}>
+                  <th
+                    style={{
+                      border: '1px solid #475569',
+                      padding: '3px 6px',
+                      textAlign: 'right',
+                    }}
+                  >
+                    مسئولین اجرا
+                  </th>
+                  <th
+                    style={{
+                      border: '1px solid #475569',
+                      padding: '3px 6px',
+                      width: '78px',
+                    }}
+                  >
+                    تعداد
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {(topExecutors.length > 0
+                  ? topExecutors
+                  : [{ label: 'موردی ثبت نشده', count: 0 }]
+                ).map((item) => (
+                  <tr key={item.label}>
+                    <td style={{ border: '1px solid #475569', padding: '3px 6px' }}>
+                      {item.label}
+                    </td>
+                    <td
+                      style={{
+                        border: '1px solid #475569',
+                        padding: '3px 6px',
+                        textAlign: 'center',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {toFaDigits(item.count)} ({pct(item.count)})
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <table
+              style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                fontSize: '8pt',
+              }}
+            >
+              <thead>
+                <tr style={{ backgroundColor: '#f0fdfa' }}>
+                  <th
+                    style={{
+                      border: '1px solid #475569',
+                      padding: '3px 6px',
+                      textAlign: 'right',
+                    }}
+                  >
+                    مسئولین پیگیری اقدام
+                  </th>
+                  <th
+                    style={{
+                      border: '1px solid #475569',
+                      padding: '3px 6px',
+                      width: '78px',
+                    }}
+                  >
+                    تعداد
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {(topFollowUps.length > 0
+                  ? topFollowUps
+                  : [{ label: 'موردی ثبت نشده', count: 0 }]
+                ).map((item) => (
+                  <tr key={item.label}>
+                    <td style={{ border: '1px solid #475569', padding: '3px 6px' }}>
+                      {item.label}
+                    </td>
+                    <td
+                      style={{
+                        border: '1px solid #475569',
+                        padding: '3px 6px',
+                        textAlign: 'center',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {toFaDigits(item.count)} ({pct(item.count)})
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Signature Footer */}

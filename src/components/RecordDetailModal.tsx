@@ -4,6 +4,7 @@ import {
   ComplaintRecord,
   formatActionDeadline,
   normalizeSeverity,
+  normalizeStatus,
   SEVERITY_CONFIG,
   STATUS_CONFIG,
 } from '../types';
@@ -25,7 +26,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({
   if (!record) return null;
 
   const normalizedRecSeverity = normalizeSeverity(record.severity);
-  const statusMeta = STATUS_CONFIG[record.status || 'pending'];
+  const statusMeta = STATUS_CONFIG[normalizeStatus(record.status)];
   const severityMeta = SEVERITY_CONFIG[normalizedRecSeverity];
   const formattedSavedDeadline = formatActionDeadline({
     deadlineType: record.deadlineType || 'single',

@@ -15,8 +15,14 @@ import {
   ComplaintRecord,
   ComplaintSeverity,
   ComplaintStatus,
-  formatActionDeadline,
+  CORRECTIVE_ACTION_FILTER_OPTIONS,
+  CorrectiveActionFilter,
+  getDeadlineKind,
+  getRecordCorrectiveActionText,
+  hasNonEmptyValue,
+  matchesCorrectiveActionFilter,
   normalizeSeverity,
+  normalizeStatus,
   PERSIAN_MONTHS,
   PROCESS_COLORS,
   PROCESS_ISSUES,
@@ -37,6 +43,10 @@ import {
 interface StatsDashboardProps {
   records: ComplaintRecord[];
   onExportStatsExcel: (
+    filteredRecords: ComplaintRecord[],
+    periodLabel: string
+  ) => void;
+  onExportCorrectiveActionsExcel: (
     filteredRecords: ComplaintRecord[],
     periodLabel: string
   ) => void;
@@ -74,11 +84,14 @@ function parseRecordJalaliYearMonth(r: ComplaintRecord): {
 export const StatsDashboard: React.FC<StatsDashboardProps> = ({
   records,
   onExportStatsExcel,
+  onExportCorrectiveActionsExcel,
   onPrintStats,
 }) => {
   const nowParts = getPersianNowParts();
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
   const [selectedPeriod, setSelectedPeriod] = useState<string>('ALL'); // 'ALL', '1'..'12', or 'S1'..'S4'
+  const [correctiveFilter, setCorrectiveFilter] =
+    useState<CorrectiveActionFilter>('ALL');
 
   // Collect available Jalali years from records + current year
   const availableYears = useMemo(() => {
@@ -94,9 +107,10 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
     return Array.from(set).sort((a, b) => b - a);
   }, [records, nowParts.year]);
 
-  // Filter records by selected Jalali year & month/season
+  // Filter records by selected Jalali year, month/season & corrective action filter
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
+      if (!matchesCorrectiveActionFilter(r, correctiveFilter)) return false;
       if (selectedYear === 'ALL' && selectedPeriod === 'ALL') return true;
       const { year, month } = parseRecordJalaliYearMonth(r);
 
@@ -115,7 +129,7 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
 
       return true;
     });
-  }, [records, selectedYear, selectedPeriod]);
+  }, [records, selectedYear, selectedPeriod, correctiveFilter]);
 
   const periodLabel = useMemo(() => {
     const yLbl =
@@ -131,8 +145,16 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
       const idx = parseInt(selectedPeriod, 10) - 1;
       if (PERSIAN_MONTHS[idx]) mLbl = PERSIAN_MONTHS[idx];
     }
-    return `${yLbl} - ${mLbl}`;
-  }, [selectedYear, selectedPeriod]);
+    const caLbl =
+      correctiveFilter !== 'ALL'
+        ? ` (${
+            CORRECTIVE_ACTION_FILTER_OPTIONS.find(
+              (o) => o.value === correctiveFilter
+            )?.label || ''
+          })`
+        : '';
+    return `${yLbl} - ${mLbl}${caLbl}`;
+  }, [selectedYear, selectedPeriod, correctiveFilter]);
 
   const total = filteredRecords.length;
 
@@ -149,7 +171,6 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
     pending: 0,
     investigating: 0,
     resolved: 0,
-    closed: 0,
   };
 
   const severityCounts: Record<ComplaintSeverity, number> = {
@@ -166,8 +187,12 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
   let withCorrectiveActionCnt = 0;
   let withExecutorCnt = 0;
   let withDeadlineCnt = 0;
+  let deadlineSingleCnt = 0;
+  let deadlineRangeCnt = 0;
   let withFollowUpRespCnt = 0;
   let withFinalResultCnt = 0;
+  const executorMap = new Map<string, number>();
+  const followUpRespMap = new Map<string, number>();
 
   let totalRoleMentions = 0;
   let totalProcessMentions = 0;
@@ -175,8 +200,6 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
   let shiftEvening = 0;
   let shiftNight = 0;
   let shiftUnspecified = 0;
-
-  const hasVal = (v?: string) => Boolean(v && v.trim() && v.trim() !== '—');
 
   filteredRecords.forEach((item) => {
     if (wCounts[item.ward] !== undefined) wCounts[item.ward]++;
@@ -204,7 +227,7 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
       }
     });
 
-    const st = item.status || 'pending';
+    const st = normalizeStatus(item.status);
     if (statusCounts[st] !== undefined) {
       statusCounts[st]++;
     }
@@ -214,25 +237,28 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
       severityCounts[sev]++;
     }
 
-    if (hasVal(item.correctiveAction) || hasVal(item.followUpNote)) {
+    if (getRecordCorrectiveActionText(item)) {
       withCorrectiveActionCnt++;
     }
-    if (hasVal(item.actionExecutor)) {
+    if (hasNonEmptyValue(item.actionExecutor)) {
       withExecutorCnt++;
+      const key = item.actionExecutor.trim();
+      executorMap.set(key, (executorMap.get(key) || 0) + 1);
     }
-    const dlText = formatActionDeadline({
-      deadlineType: item.deadlineType || 'single',
-      deadlineSingleDate: item.deadlineSingleDate || '—',
-      deadlineStartDate: item.deadlineStartDate || '—',
-      deadlineEndDate: item.deadlineEndDate || '—',
-    });
-    if (hasVal(dlText)) {
+    const dlKind = getDeadlineKind(item);
+    if (dlKind === 'single') {
+      deadlineSingleCnt++;
+      withDeadlineCnt++;
+    } else if (dlKind === 'range') {
+      deadlineRangeCnt++;
       withDeadlineCnt++;
     }
-    if (hasVal(item.followUpResponsible)) {
+    if (hasNonEmptyValue(item.followUpResponsible)) {
       withFollowUpRespCnt++;
+      const key = item.followUpResponsible.trim();
+      followUpRespMap.set(key, (followUpRespMap.get(key) || 0) + 1);
     }
-    if (hasVal(item.finalResult)) {
+    if (hasNonEmptyValue(item.finalResult)) {
       withFinalResultCnt++;
     }
 
@@ -248,10 +274,15 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
   const topR = Object.entries(rCounts).sort((a, b) => b[1] - a[1]);
   const topP = Object.entries(pCounts).sort((a, b) => b[1] - a[1]);
   const topMethods = Object.entries(methodCounts).sort((a, b) => b[1] - a[1]);
+  const topExecutors = Array.from(executorMap.entries()).sort(
+    (a, b) => b[1] - a[1]
+  );
+  const topFollowUps = Array.from(followUpRespMap.entries()).sort(
+    (a, b) => b[1] - a[1]
+  );
 
-  const resolvedOrClosed = statusCounts.resolved + statusCounts.closed;
-  const pctResolved =
-    total > 0 ? Math.round((resolvedOrClosed / total) * 100) : 0;
+  const resolvedCount = statusCounts.resolved;
+  const pctResolved = total > 0 ? Math.round((resolvedCount / total) * 100) : 0;
 
   const maxW = Math.max(1, ...Object.values(wCounts));
   const maxR = Math.max(1, ...Object.values(rCounts));
@@ -311,13 +342,23 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="h-4 w-4" />
-              <span>خروجی اکسل ۴ شیته آمار (.xlsx)</span>
+              <span>خروجی اکسل ۵ شیته آمار (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onExportCorrectiveActionsExcel(filteredRecords, periodLabel)
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-200 px-3.5 py-2.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="h-4 w-4" />
+              <span>اکسل اقدام‌های اصلاحی (.xlsx)</span>
             </button>
           </div>
         </div>
 
-        {/* Jalali Date Range Filter Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        {/* Jalali Date Range & Corrective Action Filter Controls */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <div>
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
               فیلتر سال شمسی
@@ -385,19 +426,41 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
             >
               <span>امسال ({toFaDigits(nowParts.year)})</span>
             </button>
-            {(selectedYear !== 'ALL' || selectedPeriod !== 'ALL') && (
+            {(selectedYear !== 'ALL' ||
+              selectedPeriod !== 'ALL' ||
+              correctiveFilter !== 'ALL') && (
               <button
                 type="button"
                 onClick={() => {
                   setSelectedYear('ALL');
                   setSelectedPeriod('ALL');
+                  setCorrectiveFilter('ALL');
                 }}
-                title="نمایش کل زمان‌ها"
+                title="پاک کردن فیلترها"
                 className="inline-flex items-center justify-center rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-2 text-rose-600 dark:text-rose-300 cursor-pointer"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
             )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+              فیلتر بر اساس آیتم اقدام اصلاحی
+            </label>
+            <select
+              value={correctiveFilter}
+              onChange={(e) =>
+                setCorrectiveFilter(e.target.value as CorrectiveActionFilter)
+              }
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3 py-2 text-xs font-bold text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+            >
+              {CORRECTIVE_ACTION_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </div>
@@ -520,7 +583,7 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
               {toFaDigits(pctResolved)}%
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-              {toFaDigits(resolvedOrClosed)} تعیین‌تکلیف‌شده ·{' '}
+              {toFaDigits(resolvedCount)} اقدام اصلاحی انجام‌شده ·{' '}
               {toFaDigits(statusCounts.pending + statusCounts.investigating)} در
               جریان
             </div>
@@ -884,6 +947,148 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 1.75: Detailed Corrective Action Items Analytics */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              تحلیل تخصصی آیتم‌های اقدام اصلاحی
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              تفکیک نوع مهلت اجرا، مسئولین اجرا و مسئولین پیگیری در بازه انتخاب‌شده
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onExportCorrectiveActionsExcel(filteredRecords, periodLabel)
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 px-3 py-2 text-xs font-bold transition-colors cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>خروجی اکسل این بخش</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Deadline Types */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5">
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+              وضعیت و نوع مهلت اجرا
+            </div>
+            {[
+              {
+                label: 'مهلت تک‌تاریخ',
+                count: deadlineSingleCnt,
+                barClass: 'bg-teal-600 dark:bg-teal-400',
+              },
+              {
+                label: 'مهلت بازه زمانی',
+                count: deadlineRangeCnt,
+                barClass: 'bg-blue-600 dark:bg-blue-400',
+              },
+              {
+                label: 'بدون مهلت اجرا',
+                count: total - withDeadlineCnt,
+                barClass: 'bg-slate-400 dark:bg-slate-500',
+              },
+            ].map((row) => {
+              const p = total > 0 ? Math.round((row.count / total) * 100) : 0;
+              return (
+                <div key={row.label} className="space-y-1">
+                  <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                    <span>{row.label}</span>
+                    <span>
+                      {toFaDigits(row.count)} ({toFaDigits(p)}%)
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-200/70 dark:bg-slate-700/70 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${row.barClass}`}
+                      style={{ width: `${p}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Action Executors */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+              <span>تفکیک مسئول اجرا</span>
+              <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                {toFaDigits(topExecutors.length)} واحد/نفر
+              </span>
+            </div>
+            {topExecutors.length === 0 ? (
+              <div className="text-xs text-slate-500 dark:text-slate-400 py-3">
+                هنوز مسئول اجرایی در این بازه ثبت نشده است.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-44 overflow-y-auto pl-1">
+                {topExecutors.slice(0, 10).map(([name, cnt]) => {
+                  const p = total > 0 ? Math.round((cnt / total) * 100) : 0;
+                  return (
+                    <div key={name} className="space-y-1">
+                      <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums gap-2">
+                        <span className="truncate">{name}</span>
+                        <span className="shrink-0">
+                          {toFaDigits(cnt)} ({toFaDigits(p)}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-200/70 dark:bg-slate-700/70 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-blue-600 dark:bg-blue-400"
+                          style={{ width: `${p}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Follow-up Responsibles */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+              <span>تفکیک مسئول پیگیری اقدام</span>
+              <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                {toFaDigits(topFollowUps.length)} واحد/نفر
+              </span>
+            </div>
+            {topFollowUps.length === 0 ? (
+              <div className="text-xs text-slate-500 dark:text-slate-400 py-3">
+                هنوز مسئول پیگیری در این بازه ثبت نشده است.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-44 overflow-y-auto pl-1">
+                {topFollowUps.slice(0, 10).map(([name, cnt]) => {
+                  const p = total > 0 ? Math.round((cnt / total) * 100) : 0;
+                  return (
+                    <div key={name} className="space-y-1">
+                      <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums gap-2">
+                        <span className="truncate">{name}</span>
+                        <span className="shrink-0">
+                          {toFaDigits(cnt)} ({toFaDigits(p)}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-200/70 dark:bg-slate-700/70 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-purple-600 dark:bg-purple-400"
+                          style={{ width: `${p}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

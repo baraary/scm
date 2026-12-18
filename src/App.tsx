@@ -32,6 +32,7 @@ import {
   GistConfig,
   InsuranceItem,
   normalizeSeverity,
+  normalizeStatus,
   OperatorProfile,
   PROCESS_ISSUES,
   ROLES,
@@ -95,7 +96,7 @@ function normalizeRecordData(r: Partial<ComplaintRecord>): ComplaintRecord {
     issueDescription: r.issueDescription || '',
     suggestion: r.suggestion || '—',
     severity: normalizeSeverity(r.severity),
-    status: r.status || 'pending',
+    status: normalizeStatus(r.status),
     correctiveAction: corrAction,
     actionExecutor: r.actionExecutor || '—',
     deadlineType: r.deadlineType === 'range' ? 'range' : 'single',
@@ -364,7 +365,7 @@ export default function App() {
         if (d.suggestion) setSuggestion(d.suggestion);
         if (d.recordSeverity)
           setRecordSeverity(normalizeSeverity(d.recordSeverity));
-        if (d.recordStatus) setRecordStatus(d.recordStatus);
+        if (d.recordStatus) setRecordStatus(normalizeStatus(d.recordStatus));
         if (d.correctiveAction) setCorrectiveAction(d.correctiveAction);
         if (d.actionExecutor) setActionExecutor(d.actionExecutor);
         if (d.deadlineType === 'range' || d.deadlineType === 'single')
@@ -1082,7 +1083,7 @@ export default function App() {
     setIssueDescription(clean(r.issueDescription));
     setSuggestion(clean(r.suggestion));
     setRecordSeverity(normalizeSeverity(r.severity));
-    setRecordStatus(r.status || 'pending');
+    setRecordStatus(normalizeStatus(r.status));
     setCorrectiveAction(clean(r.correctiveAction) || clean(r.followUpNote));
     setActionExecutor(clean(r.actionExecutor));
     setDeadlineType(r.deadlineType === 'range' ? 'range' : 'single');
@@ -1303,7 +1304,7 @@ export default function App() {
         processFilter === 'ALL' ||
         (r.processIssues || []).includes(processFilter);
       const okStatus =
-        statusFilter === 'ALL' || (r.status || 'pending') === statusFilter;
+        statusFilter === 'ALL' || normalizeStatus(r.status) === statusFilter;
       const okSeverity =
         severityFilter === 'ALL' || normSev === severityFilter;
 
@@ -2202,7 +2203,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Follow-Up Status Selector (4 options) */}
+                {/* Follow-Up Status Selector (3 options) */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -2212,7 +2213,7 @@ export default function App() {
                       پیش‌فرض: در انتظار بررسی
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {(Object.keys(STATUS_CONFIG) as ComplaintStatus[]).map(
                       (st) => {
                         const stMeta = STATUS_CONFIG[st];
@@ -2595,6 +2596,28 @@ export default function App() {
                   <button
                     type="button"
                     onClick={async () => {
+                      const { exportCorrectiveActionsXLSX } = await import(
+                        './services/excelExport'
+                      );
+                      const ok = await exportCorrectiveActionsXLSX(
+                        filteredRecords,
+                        'فهرست فیلترشده بایگانی'
+                      );
+                      if (ok)
+                        showToast(
+                          'اکسل تخصصی اقدام‌های اصلاحی با لوگوی رسمی دانلود شد'
+                        );
+                      else
+                        showToast('گزارشی برای خروجی وجود ندارد', true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 px-3.5 py-2 text-xs font-bold hover:bg-teal-100 transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    <span>اکسل اقدام‌های اصلاحی</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
                       const { exportRecordsToCSV } = await import(
                         './services/excelExport'
                       );
@@ -2807,7 +2830,7 @@ export default function App() {
                       <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
                         {filteredRecords.map((r) => {
                           const stMeta =
-                            STATUS_CONFIG[r.status || 'pending'] ||
+                            STATUS_CONFIG[normalizeStatus(r.status)] ||
                             STATUS_CONFIG.pending;
                           const sevMeta =
                             SEVERITY_CONFIG[normalizeSeverity(r.severity)] ||
@@ -2940,7 +2963,7 @@ export default function App() {
                 <div className="grid grid-cols-1 gap-3 md:hidden">
                   {filteredRecords.map((r) => {
                     const stMeta =
-                      STATUS_CONFIG[r.status || 'pending'] ||
+                      STATUS_CONFIG[normalizeStatus(r.status)] ||
                       STATUS_CONFIG.pending;
                     const sevMeta =
                       SEVERITY_CONFIG[normalizeSeverity(r.severity)] ||
@@ -3039,7 +3062,28 @@ export default function App() {
                 periodLabel
               );
               if (ok)
-                showToast('اکسل ۴ شیته آمار با لوگوی رسمی دانلود شد');
+                showToast('اکسل ۵ شیته آمار با لوگوی رسمی دانلود شد');
+              else
+                showToast(
+                  'در بازه زمانی انتخاب‌شده گزارشی برای خروجی وجود ندارد',
+                  true
+                );
+            }}
+            onExportCorrectiveActionsExcel={async (
+              filteredRecs,
+              periodLabel
+            ) => {
+              const { exportCorrectiveActionsXLSX } = await import(
+                './services/excelExport'
+              );
+              const ok = await exportCorrectiveActionsXLSX(
+                filteredRecs,
+                periodLabel
+              );
+              if (ok)
+                showToast(
+                  'اکسل تخصصی اقدام‌های اصلاحی با لوگوی رسمی دانلود شد'
+                );
               else
                 showToast(
                   'در بازه زمانی انتخاب‌شده گزارشی برای خروجی وجود ندارد',
